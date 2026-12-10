@@ -354,7 +354,7 @@ var VelopactError = class extends Error {
 };
 
 // packages/sign/src/client.ts
-var SDK_VERSION = "1.0.0";
+var SDK_VERSION = "1.0.1";
 var DEFAULT_BASE_URL = "https://velopact.com";
 var NEXT_STEP_SHARE_LINKS = "Share each link with its signer yourself. Velopact does not send them.";
 function normalizeBaseUrl(baseUrl) {
@@ -385,6 +385,14 @@ async function parseErrorResponse(res) {
 function isPdfBytes(bytes) {
   return bytes.byteLength >= 5 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45;
 }
+function resolveSealKeyJwk(data, sealKid) {
+  if (!data || !Array.isArray(data.keys)) return null;
+  const key = data.keys.find((k) => k && k.kid === sealKid);
+  if (!key) return null;
+  const jwk = key.publicJwk ?? key.jwk;
+  if (!jwk || typeof jwk !== "object") return null;
+  return jwk;
+}
 async function verifySealAgainstKeys(baseUrl, fetchImpl, opts, record, seal, sealKid) {
   if (!seal || !sealKid) return null;
   try {
@@ -393,9 +401,9 @@ async function verifySealAgainstKeys(baseUrl, fetchImpl, opts, record, seal, sea
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const key = data.keys?.find((k) => k.kid === sealKid);
-    if (!key) return false;
-    return await verifySeal(key.jwk, record, seal);
+    const jwk = resolveSealKeyJwk(data, sealKid);
+    if (!jwk) return false;
+    return await verifySeal(jwk, record, seal);
   } catch {
     return null;
   }
@@ -748,7 +756,7 @@ async function downloadArchive(target, opts = {}) {
       room.sealKid
     );
   }
-  const verified = chainValid && sealValid !== false;
+  const verified = room.status === "completed" ? chainValid && sealValid === true : chainValid && sealValid !== false;
   return {
     roomId: room.id,
     status: room.status,
@@ -803,9 +811,10 @@ async function verifyHash(sha2563, opts = {}) {
   if (!data.found || !data.record) {
     return { found: false, sha256: clean, chainValid: null, sealValid: null };
   }
+  const hashBound = data.record.finalSha256.toLowerCase() === clean;
   const chainCheck = data.events ? await verifyChain(data.events) : { ok: true, head: data.record.chainHead };
-  const chainValid = chainCheck.ok && chainCheck.head === data.record.chainHead;
-  const sealValid = await verifySealAgainstKeys(baseUrl, fetchImpl, opts, data.record, data.seal, data.sealKid);
+  const chainValid = hashBound && chainCheck.ok && chainCheck.head === data.record.chainHead;
+  const sealValid = hashBound ? await verifySealAgainstKeys(baseUrl, fetchImpl, opts, data.record, data.seal, data.sealKid) : false;
   return {
     found: true,
     sha256: clean,
@@ -1144,6 +1153,7 @@ export {
   getStatus,
   getWorkspacePolicies,
   prepareHandoff,
+  resolveSealKeyJwk,
   verifyFile,
   verifyHash,
   voidRoom

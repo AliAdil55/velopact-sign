@@ -1,5 +1,5 @@
 import { type SignEvent } from './sign-chain';
-export declare const SDK_VERSION = "1.0.0";
+export declare const SDK_VERSION = "1.0.1";
 export declare const DEFAULT_BASE_URL = "https://velopact.com";
 export declare const NEXT_STEP_SHARE_LINKS = "Share each link with its signer yourself. Velopact does not send them.";
 export interface SdkClientOptions {
@@ -145,6 +145,19 @@ export interface VerifyResultOutput {
     seal?: string | null;
     sealKid?: string | null;
 }
+export interface SealKeysJson {
+    current?: string;
+    keys?: Array<{
+        kid: string;
+        publicJwk?: JsonWebKey;
+        jwk?: JsonWebKey;
+    }>;
+}
+/**
+ * Single shared seal-key reader for SDK, CLI, and local MCP.
+ * Reads production `publicJwk` first, keeping `jwk` as a fallback.
+ */
+export declare function resolveSealKeyJwk(data: SealKeysJson | null | undefined, sealKid: string): JsonWebKey | null;
 export interface WorkspacePolicySnapshot {
     workspaceId: string;
     rev: number;

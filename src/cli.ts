@@ -335,7 +335,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       }
       const bytes = new Uint8Array(readFileSync(filePath))
       const res = await verifyFile(bytes, clientOpts)
-      const ok = res.found && res.chainValid !== false && res.sealValid !== false
+      const ok = res.found && res.chainValid === true && res.sealValid === true
       if (jsonMode) {
         io.stdout(JSON.stringify(res, null, 2))
       } else if (ok) {

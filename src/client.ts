@@ -20,7 +20,7 @@ import {
 import { verifyChain, verifySeal, type SignEvent } from './sign-chain'
 import { VelopactError } from './errors'
 
-export const SDK_VERSION = '1.0.0'
+export const SDK_VERSION = '1.0.1'
 export const DEFAULT_BASE_URL = 'https://velopact.com'
 export const NEXT_STEP_SHARE_LINKS =
   'Share each link with its signer yourself. Velopact does not send them.'
@@ -210,6 +210,28 @@ function isPdfBytes(bytes: Uint8Array): boolean {
   )
 }
 
+export interface SealKeysJson {
+  current?: string
+  keys?: Array<{
+    kid: string
+    publicJwk?: JsonWebKey
+    jwk?: JsonWebKey
+  }>
+}
+
+/**
+ * Single shared seal-key reader for SDK, CLI, and local MCP.
+ * Reads production `publicJwk` first, keeping `jwk` as a fallback.
+ */
+export function resolveSealKeyJwk(data: SealKeysJson | null | undefined, sealKid: string): JsonWebKey | null {
+  if (!data || !Array.isArray(data.keys)) return null
+  const key = data.keys.find((k) => k && k.kid === sealKid)
+  if (!key) return null
+  const jwk = key.publicJwk ?? key.jwk
+  if (!jwk || typeof jwk !== 'object') return null
+  return jwk
+}
+
 async function verifySealAgainstKeys(
   baseUrl: string,
   fetchImpl: typeof globalThis.fetch,
@@ -224,10 +246,10 @@ async function verifySealAgainstKeys(
       headers: makeHeaders(opts),
     })
     if (!res.ok) return null
-    const data = (await res.json()) as { keys?: Array<{ kid: string; jwk: JsonWebKey }> }
-    const key = data.keys?.find((k) => k.kid === sealKid)
-    if (!key) return false
-    return await verifySeal(key.jwk, record, seal)
+    const data = (await res.json()) as SealKeysJson
+    const jwk = resolveSealKeyJwk(data, sealKid)
+    if (!jwk) return false
+    return await verifySeal(jwk, record, seal)
   } catch {
     return null
   }
@@ -680,7 +702,7 @@ export async function downloadArchive(
     )
   }
 
-  const verified = chainValid && sealValid !== false
+  const verified = room.status === 'completed' ? chainValid && sealValid === true : chainValid && sealValid !== false
 
   return {
     roomId: room.id,
@@ -753,9 +775,12 @@ export async function verifyHash(sha256: string, opts: SdkClientOptions = {}): P
   if (!data.found || !data.record) {
     return { found: false, sha256: clean, chainValid: null, sealValid: null }
   }
+  const hashBound = data.record.finalSha256.toLowerCase() === clean
   const chainCheck = data.events ? await verifyChain(data.events) : { ok: true, head: data.record.chainHead }
-  const chainValid = chainCheck.ok && chainCheck.head === data.record.chainHead
-  const sealValid = await verifySealAgainstKeys(baseUrl, fetchImpl, opts, data.record, data.seal, data.sealKid)
+  const chainValid = hashBound && chainCheck.ok && chainCheck.head === data.record.chainHead
+  const sealValid = hashBound
+    ? await verifySealAgainstKeys(baseUrl, fetchImpl, opts, data.record, data.seal, data.sealKid)
+    : false
   return {
     found: true,
     sha256: clean,

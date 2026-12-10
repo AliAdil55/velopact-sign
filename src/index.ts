@@ -2,6 +2,7 @@ export {
   SDK_VERSION,
   DEFAULT_BASE_URL,
   NEXT_STEP_SHARE_LINKS,
+  resolveSealKeyJwk,
   createRoom,
   prepareHandoff,
   getStatus,

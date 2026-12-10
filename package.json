@@ -1,6 +1,6 @@
 {
   "name": "@velopact/sign",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-knowledge PDF e-signature SDK and CLI for Velopact. Encrypts documents on the caller's machine so servers receive ciphertext only.",
   "license": "MIT",
   "type": "module",
