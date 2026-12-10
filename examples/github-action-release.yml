@@ -1,0 +1,25 @@
+name: Send the contract when a release is tagged
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  send-release-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Create encrypted signing room locally
+        env:
+          VELOPACT_API_KEY: ${{ secrets.VELOPACT_API_KEY }}
+        run: |
+          npx -y @velopact/sign send docs/release-signoff.pdf \
+            --title "Release ${{ github.ref_name }} Sign-Off" \
+            --signer "Release Lead <lead@example.com>" \
+            --expires 7 \
+            --json > room-output.json
+          echo "Room created. Share the signing link from room-output.json manually."
